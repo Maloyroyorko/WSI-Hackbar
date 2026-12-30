@@ -8,9 +8,9 @@
 
 ## 📥 Download APK — v1.0.0
 
-**[⬇ Download WSI HackBar v1.0.0 APK package](https://github.com/Maloyroyorko/WSI-Hackbar/actions/runs/52713454306/artifacts/18224832239)**
+**[⬇ Download WSI HackBar v1.0.0 APK package](https://github.com/Maloyroyorko/WSI-Hackbar/actions/runs/52740884355/artifacts/18236244403)**
 
-This pinned download is the previously verified release candidate; check the release-packaging workflow for newer builds. Extract `WSI-HackBar-v1.0.0-test-signed.apk` from the ZIP and install on Android 8.0 or later. GitHub sign-in may be required. If this artifact expires, use the latest successful release-packaging workflow below.
+Updated test-signed release candidate with the revised Repeater interface and offline JWT inspector. Build, signature and checksum verification passed. Extract `WSI-HackBar-v1.0.0-test-signed.apk` from the ZIP and install on Android 8.0 or later. GitHub sign-in may be required. If this artifact expires, use the latest successful release-packaging workflow below.
 
 - [GitHub Releases](https://github.com/Maloyroyorko/WSI-Hackbar/releases): owner-signed stable releases, when available.
 - [Android Release Packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml): verified release candidates and checksums.
