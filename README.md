@@ -6,19 +6,23 @@
 <p align="center">Android Web &amp; API Security Learning Workbench</p>
 <p align="center"><b>Maloy Roy Orko | <a href="https://www.websecurityinsights.my.id/">Web Security Insights</a></b></p>
 
-[![Android CI](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml)
-[![Compatibility](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/compatibility.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/compatibility.yml)
-[![Release packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml)
+## 📥 Download APK — v1.0.0
 
-An independent, native Android workspace with hybrid offline editors, a monochrome interface, an isolated practice service, and signed declarative plugins. No mandatory account, backend or subscription.
+**[⬇ Download WSI HackBar v1.0.0 APK package](https://github.com/Maloyroyorko/WSI-Hackbar/actions/runs/52713454306/artifacts/18224832239)**
 
-## Download and install
+Extract `WSI-HackBar-v1.0.0-test-signed.apk` from the ZIP and install on Android 8.0 or later. GitHub sign-in may be required. If this artifact expires, use the latest successful release-packaging workflow below.
 
 - [GitHub Releases](https://github.com/Maloyroyorko/WSI-Hackbar/releases): owner-signed stable releases, when available.
 - [Android Release Packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml): verified release candidates and checksums.
 - [Android CI](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml): development debug APKs.
 
 The v1.0.0 source version uses Android API 26–35 as the tested compatibility baseline (minSdk 26, target/compileSdk 35). Test-signed candidates and debug APKs are for evaluation only; they do not share a permanent signing identity with an owner-signed release. See the [installation and usage manual](docs/USER_GUIDE.md) and [release guide](docs/RELEASE_GUIDE.md).
+
+[![Android CI](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml)
+[![Compatibility](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/compatibility.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/compatibility.yml)
+[![Release packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml)
+
+An independent, native Android workspace with hybrid offline editors, a monochrome interface, an isolated practice service, and signed declarative plugins. No mandatory account, backend or subscription.
 
 ## Tools
 
