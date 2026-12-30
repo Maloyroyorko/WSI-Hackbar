@@ -1,1 +1,48 @@
-# WSI-Hackbar
+# WSI HackBar
+
+Android web and API security learning workspace by **Maloy Roy Orko | [Web Security Insights](https://www.websecurityinsights.my.id/)**.
+
+## Phase 2 — 0.2.0
+
+Original Java Android shell, isolated HTML/JavaScript transformation editor, black-and-white theme, user-provided WSI logo, separate tool screens and an HTTPS browser. No account or remote backend.
+
+| Screen | Available now |
+|---|---|
+| Browser | Explicit HTTPS navigation, back/forward/reload, local practice page, find and bookmarks |
+| Local document inspection | Source and link labels for the built-in sample and user-imported text files (rendered as text only) |
+| HackBar | Swipeable title and horizontal chips; editable in-memory request, headers, body, cookies and notes |
+| Encoder | Offline URL transformations, JSON formatting and UTF-8 hex |
+| Practice API Client | REST, SOAP-style and GraphQL-style educational fixtures |
+| Interceptor | Holds and edits one in-process request before forwarding or dropping |
+| Repeater | Manually repeats an editable fixture request |
+| Response preview | Network-disabled render of the last local response |
+| Intruder (lab) | Six fixed input-validation cases, results and stop |
+| Tools menu | Remaining planned modules are clearly marked |
+| Settings | Persisted dark/light selection |
+
+Phase 2 adds an in-process practice API client, request hold/edit/forward/drop, manual fixture repetition, escaped response preview and fixed input-validation cases. There is no external HTTP request engine, device-wide interception, certificate manipulation, arbitrary-target automation or plugin execution. The external browser does not inject scripts, retrieve remote page source or enumerate links; JavaScript is disabled for external browsing. Local practice content is bundled and independent of external sites.
+
+## Build
+
+Install Android Studio or Android command-line tools, Android SDK 35, Build Tools 35.0.0, JDK 17 and Gradle 8.9. Open the repository in Android Studio, allow dependency sync and select Run. From the root, with Gradle on PATH:
+
+```sh
+gradle :app:assembleDebug :app:lintDebug
+```
+
+Expected APK: `app/build/outputs/apk/debug/app-debug.apk`. No Gradle wrapper or prebuilt APK is included. The GitHub Actions workflow installs the required tooling and uploads the debug APK after successful compilation and lint.
+
+## Local checks
+
+```sh
+python3 tests/verify.py
+node --test tests/editor.test.cjs
+java tests/SyntaxCheck.java app/src/main/java/id/my/websecurityinsights/hackbar/*.java
+java tests/RunPolicyTests.java
+```
+
+See [Phase 1](docs/PHASE1.md), [Phase 2](docs/PHASE2.md) and [architecture](docs/ARCHITECTURE.md).
+
+## Attribution
+
+Inspired by the concepts of DH-HackBar and Burp Suite. Neither product's application source, APK, interface assets nor payload collection is distributed. The supplied WSI logo is a project brand asset, not third-party application artwork. The repository retains its existing CC0 1.0 license for original code; logo rights remain with Web Security Insights.
