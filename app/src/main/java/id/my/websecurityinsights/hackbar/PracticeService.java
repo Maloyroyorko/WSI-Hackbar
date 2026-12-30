@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Objects;
+import java.util.ArrayList;
 
 /** In-process educational request/response service. No sockets or external destinations. */
 public final class PracticeService {
@@ -46,7 +47,17 @@ public final class PracticeService {
             return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none';style-src 'unsafe-inline'\"><style>body{font:16px system-ui;margin:20px;color:#111;background:#fff}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#eee;border-radius:8px}</style></head><body><h2>Local response · "+status+"</h2><p>"+html(mime)+" · "+bytes()+" bytes</p><pre>"+html(body)+"</pre></body></html>";
         }
     }
+    public static final class Record {
+        public final long time;
+        public final Exercise exercise;
+        public final int status, bytes;
+        Record(Request request,Response response){time=System.currentTimeMillis();exercise=request.exercise;status=response.status;bytes=response.bytes();}
+        public String summary(){return exercise.label+" | "+status+" | "+bytes+" bytes";}
+    }
     public static final class Session {
+        private final ArrayList<Record> history=new ArrayList<>();
+        public List<Record> history(){return Collections.unmodifiableList(new ArrayList<>(history));}
+        public void clearHistory(){history.clear();}
         private Request pending, last;
         private Response lastResponse;
         private boolean inspection;
@@ -71,8 +82,8 @@ public final class PracticeService {
         public Response forward(){if(pending==null)throw new IllegalStateException("No held request.");Request request=pending;pending=null;return execute(request);}
         public void drop(){pending=null;}
         public Response repeat(Request request){return execute(request);}
-        private Response execute(Request request){last=request;lastResponse=respond(request);return lastResponse;}
-        public void reset(){inspection=false;pending=null;last=null;lastResponse=null;}
+        private Response execute(Request request){last=request;lastResponse=respond(request);if(history.size()>=100)history.remove(0);history.add(new Record(request,lastResponse));return lastResponse;}
+        public void reset(){inspection=false;pending=null;last=null;lastResponse=null;history.clear();}
     }
     private PracticeService(){}
     public static Response respond(Request request){

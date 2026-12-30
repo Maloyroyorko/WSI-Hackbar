@@ -19,3 +19,7 @@ The Phase 1 draft UI is a local editor. It cannot submit its edited requests. Re
 ## Phase 2 practice boundary
 
 The practice service accepts only strongly typed, built-in exercise identifiers and a printable synthetic display name. It contains no networking, arbitrary URL field, external protocol transport or executable input. REST/SOAP/GraphQL are educational request/response representations. The in-memory session can hold one request, edit its display name, forward/drop it, or manually repeat a fixture. The renderer escapes response text and disables scripts and network access. The Intruder lab runs six immutable benign validation cases; no imported payloads or external destination.
+
+## Phase 3 offline utilities
+
+Analysis runs locally. History includes exercise, timestamp, status and response byte count only (100 entries max). Templates are session-only, with at most 20 entries. Hashes, JWTs and certificate metadata are computed without transport. The JWT verifier requires explicit algorithm selection and supports HS256 and RS256; claims are not validated. Public certificate inspection does not establish a trust chain. The user chooses a destination for metadata-only reports through the platform document picker. No cookie values, JWTs, private keys or request bodies are included in reports.

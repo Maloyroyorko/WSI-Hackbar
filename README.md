@@ -2,7 +2,7 @@
 
 Android web and API security learning workspace by **Maloy Roy Orko | [Web Security Insights](https://www.websecurityinsights.my.id/)**.
 
-## Phase 2 — 0.2.0
+## Phase 3 — 0.3.0
 
 Original Java Android shell, isolated HTML/JavaScript transformation editor, black-and-white theme, user-provided WSI logo, separate tool screens and an HTTPS browser. No account or remote backend.
 
@@ -17,10 +17,18 @@ Original Java Android shell, isolated HTML/JavaScript transformation editor, bla
 | Repeater | Manually repeats an editable fixture request |
 | Response preview | Network-disabled render of the last local response |
 | Intruder (lab) | Six fixed input-validation cases, results and stop |
+| HTTP History | Bounded local practice metadata; filter and export |
+| Comparer | Text / normalized JSON comparison |
+| Certificate Manager | Public X.509 PEM inspection, dates and SHA-256 fingerprint |
+| Hash tools | SHA-256 / SHA-384 / SHA-512 calculation and verification |
+| JWT Analyzer | Offline inspection and HS256 / RS256 verification |
+| Query manager | In-session named practice templates |
+| Cookie inspector | Redacted cookie metadata |
+| Security lessons | Defensive web/API lessons and local validation cases |
 | Tools menu | Remaining planned modules are clearly marked |
 | Settings | Persisted dark/light selection |
 
-Phase 2 adds an in-process practice API client, request hold/edit/forward/drop, manual fixture repetition, escaped response preview and fixed input-validation cases. There is no external HTTP request engine, device-wide interception, certificate manipulation, arbitrary-target automation or plugin execution. The external browser does not inject scripts, retrieve remote page source or enumerate links; JavaScript is disabled for external browsing. Local practice content is bundled and independent of external sites.
+Phase 2 adds an in-process practice API client, request hold/edit/forward/drop, manual fixture repetition, escaped response preview and fixed input-validation cases. There is no external HTTP request engine, device-wide interception, certificate installation, arbitrary-target automation or plugin execution. Phase 3 adds offline analysis tools. JWT verification does not validate claims or authorization. Certificate date status does not establish chain trust. History and templates remain session-only; export contains metadata only. The external browser does not inject scripts, retrieve remote page source or enumerate links; JavaScript is disabled for external browsing. Local practice content is bundled and independent of external sites.
 
 ## Build
 
@@ -41,7 +49,7 @@ java tests/SyntaxCheck.java app/src/main/java/id/my/websecurityinsights/hackbar/
 java tests/RunPolicyTests.java
 ```
 
-See [Phase 1](docs/PHASE1.md), [Phase 2](docs/PHASE2.md) and [architecture](docs/ARCHITECTURE.md).
+See [Phase 1](docs/PHASE1.md), [Phase 2](docs/PHASE2.md), [Phase 3](docs/PHASE3.md) and [architecture](docs/ARCHITECTURE.md).
 
 ## Attribution
 
