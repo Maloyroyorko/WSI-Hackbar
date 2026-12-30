@@ -36,7 +36,10 @@ public final class MainActivity extends Activity {
     private android.os.Handler labHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable labRun;
     private WebView responsePreview;
-    private static final int IMPORT_HTML = 7, EXPORT_REPORT=8;
+    private static final int IMPORT_HTML = 7, EXPORT_REPORT=8, IMPORT_PLUGIN=9;
+    private final PluginRegistry plugins=new PluginRegistry();
+    private SharedPreferences pluginPrefs;
+    private int rejectedPlugins;
     private String reportDraft;
     private final Map<String,PracticeService.Request> templates=new LinkedHashMap<>();
     private static final int MAX_DOC = 512 * 1024;
@@ -44,6 +47,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("workspace", MODE_PRIVATE);
+        pluginPrefs=getSharedPreferences("plugins_v1",MODE_PRIVATE);restorePlugins();
         dark = prefs.getBoolean("dark", false);
         if (saved != null) {
             dark = saved.getBoolean("dark", dark);
@@ -166,7 +170,7 @@ public final class MainActivity extends Activity {
     private void menu(){
         String[] list={"Browser","HackBar","Bookmarks","Import HTML for inspection","Practice API Client","Interceptor","Repeater","Intruder (lab)","HTTP History","Comparer","Certificate Manager","Hash tools","JWT Analyzer","Query manager","Cookie inspector","Security lessons","Plugin Manager","Theme","About"};
         new AlertDialog.Builder(this).setTitle("WSI HackBar tools").setItems(list,(d,i)->{
-            switch(i){case 0:showBrowser();break;case 1:showWorkspace();break;case 2:showBookmarks();break;case 3:importDocument();break;case 4:showApiClient();break;case 5:showInterceptor();break;case 6:showRepeater();break;case 7:showIntruder();break;case 8:showHistory();break;case 9:showComparer();break;case 10:showCertificates();break;case 11:showHash();break;case 12:showJwt();break;case 13:showTemplates();break;case 14:showCookies();break;case 15:showLessons();break;case 17:toggleTheme();break;case 18:showAbout();break;default:showPlanned(list[i]);}
+            switch(i){case 0:showBrowser();break;case 1:showWorkspace();break;case 2:showBookmarks();break;case 3:importDocument();break;case 4:showApiClient();break;case 5:showInterceptor();break;case 6:showRepeater();break;case 7:showIntruder();break;case 8:showHistory();break;case 9:showComparer();break;case 10:showCertificates();break;case 11:showHash();break;case 12:showJwt();break;case 13:showTemplates();break;case 14:showCookies();break;case 15:showLessons();break;case 16:showPlugins();break;case 17:toggleTheme();break;case 18:showAbout();break;default:showPlanned(list[i]);}
         }).show();
     }
 
@@ -321,9 +325,49 @@ public final class MainActivity extends Activity {
         String[] descriptions={"Use parameterized database queries and typed inputs rather than interpreting user text as a query.","Use contextual output encoding, safe templates and a restrictive content security policy.","Resolve files against a known base directory, use allowlisted identifiers and enforce access checks.","Avoid shell execution; use structured APIs and validate permitted operations.","Enforce server-side authorization on every object and operation. Use strong authentication and session controls.","Treat filtering as defense in depth, not a replacement for correct validation and authorization.","Validate schemas, enforce object and function authorization and use bounded resource consumption.","Minimize returned data, redact logs and protect secrets. Review error responses."};
         for(int i=0;i<names.length;i++){final int index=i;buttonInto(box,names[i],()->{LinearLayout lesson=utilityForm(names[index],descriptions[index]);buttonInto(lesson,"Open isolated input-validation exercise",this::showIntruder);buttonInto(lesson,"All lessons",this::showLessons);});}
     }
+    private void restorePlugins(){
+        for(Map.Entry<String,?> entry:pluginPrefs.getAll().entrySet()){
+            if(!entry.getKey().startsWith("package."))continue;
+            try{
+                if(!(entry.getValue() instanceof String)||((String)entry.getValue()).length()>180000)throw new IllegalArgumentException("Invalid stored package");
+                PluginPackage p=PluginPackage.read(java.util.Base64.getDecoder().decode((String)entry.getValue()));
+                if(!entry.getKey().equals("package."+p.id)||!p.fingerprint.equals(pluginPrefs.getString("signer."+p.id,"")))throw new IllegalArgumentException("Stored signer mismatch");
+                plugins.install(p);plugins.setEnabled(p.id,pluginPrefs.getBoolean("enabled."+p.id,false));
+            }catch(Exception e){rejectedPlugins++;}
+        }
+    }
+    private void showPlugins(){
+        LinearLayout box=utilityForm("Plugin Manager","Signed API v1 data packages. Utilities receive only text you paste; no network, arbitrary code, captured traffic or credentials. New plugins are disabled until enabled.");
+        if(rejectedPlugins>0)box.addView(text("Unverified stored packages ignored: "+rejectedPlugins,13));
+        buttonInto(box,"Import .wsi-plugin",()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,IMPORT_PLUGIN);});
+        buttonInto(box,"Review bundled JSON Pretty Printer",()->{try(InputStream in=getAssets().open("json-pretty.wsi-plugin")){reviewPlugin(readLimited(in,PluginPackage.MAX_PACKAGE));}catch(Exception e){notice("Sample package unavailable.");}});
+        if(plugins.all().isEmpty())box.addView(text("No plugins installed.",15));
+        for(PluginPackage p:plugins.all()){
+            box.addView(text(p.name+" · "+p.version+"\n"+p.author+"\n"+p.operation+" · "+(plugins.enabled(p.id)?"Enabled":"Disabled"),15));
+            buttonInto(box,"Details / permissions",()->new AlertDialog.Builder(this).setTitle(p.name).setMessage("ID: "+p.id+"\nVersion: "+p.version+"\nSigner SHA-256: "+p.fingerprint+"\nCapabilities: text.read, text.write\n"+p.readme).setPositiveButton("Close",null).show());
+            buttonInto(box,plugins.enabled(p.id)?"Disable "+p.name:"Enable "+p.name,()->{
+                boolean next=!plugins.enabled(p.id);if(!pluginPrefs.edit().putBoolean("enabled."+p.id,next).commit()){notice("Could not save state.");return;}plugins.setEnabled(p.id,next);showPlugins();
+            });
+            if(plugins.enabled(p.id))buttonInto(box,"Open "+p.name,()->showPluginRun(p));
+            buttonInto(box,"Uninstall "+p.name,()->new AlertDialog.Builder(this).setTitle("Remove "+p.name+"?").setMessage("Removes this data package and its local approval.").setPositiveButton("Remove",(d,w)->{if(pluginPrefs.edit().remove("package."+p.id).remove("signer."+p.id).remove("enabled."+p.id).commit()){plugins.remove(p.id);showPlugins();}else notice("Could not remove package.");}).setNegativeButton("Cancel",null).show());
+        }
+    }
+    private void reviewPlugin(byte[] data){
+        try{
+            PluginPackage p=PluginPackage.read(data);plugins.checkInstall(p);boolean update=plugins.get(p.id)!=null;
+            new AlertDialog.Builder(this).setTitle(update?"Review plugin update":"Review plugin installation").setMessage(p.name+" · "+p.version+"\nAuthor: "+p.author+"\nID: "+p.id+"\nOperation: "+p.operation+"\nPermissions: read your pasted text; return text.\nSigner SHA-256:\n"+p.fingerprint+"\n\nSignature integrity verified. Confirm the fingerprint against a trusted developer source; author identity is not independently verified. The package will be disabled.").setPositiveButton(update?"Approve update":"Approve install",(d,w)->{
+                try{plugins.checkInstall(p);if(!pluginPrefs.edit().putString("package."+p.id,java.util.Base64.getEncoder().encodeToString(p.bytes())).putString("signer."+p.id,p.fingerprint).putBoolean("enabled."+p.id,false).commit()){notice("Could not save package.");return;}plugins.install(p);showPlugins();}catch(IllegalArgumentException e){notice(e.getMessage());}
+            }).setNegativeButton("Cancel",null).show();
+        }catch(Exception e){notice("Plugin rejected: "+(e.getMessage()==null?"invalid package":e.getMessage()));}
+    }
+    private void showPluginRun(PluginPackage p){
+        LinearLayout box=utilityForm("Plugin: "+p.name,"Offline operation: "+p.operation+". Input is not saved or transmitted.");EditText input=inputArea(box,"Paste text");input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32768)});TextView result=resultArea(box);
+        buttonInto(box,"Run locally",()->{try{result.setText(plugins.run(p.id,input.getText().toString()));}catch(Exception e){result.setText("Input rejected or plugin disabled.");}});
+        buttonInto(box,"Clear",()->{input.setText("");result.setText("");});buttonInto(box,"Plugin Manager",this::showPlugins);
+    }
     private void showPlanned(String title){setScreen(title);content.addView(text(title+" is scheduled for a later development phase. This module is not implemented yet.",16));buttonInto(content,"Back to workspace",this::showWorkspace);}
-    private void showAbout(){setScreen("About");content.addView(text("WSI HackBar · 0.3.0 Phase 3\nMaloy Roy Orko | Web Security Insights\nIndependent implementation.",18));buttonInto(content,"Web Security Insights",()->{showBrowser();address.setText("https://www.websecurityinsights.my.id/");navigate();});}
-    private void toggleTheme(){String current=page;dark=!dark;prefs.edit().putBoolean("dark",dark).apply();if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);destroyEditor();buildShell();switch(current){case "HackBar":showWorkspace();break;case "Practice API Client":showApiClient();break;case "Interceptor":showInterceptor();break;case "Repeater":showRepeater();break;case "Intruder (lab)":showIntruder();break;case "HTTP History":showHistory();break;case "Comparer":showComparer();break;case "Certificate Manager":showCertificates();break;case "Hash tools":showHash();break;case "JWT Analyzer":showJwt();break;case "Query manager":showTemplates();break;case "Cookie inspector":showCookies();break;case "Security lessons":showLessons();break;default:showBrowser();}}
+    private void showAbout(){setScreen("About");content.addView(text("WSI HackBar · 0.4.0 Phase 4\nMaloy Roy Orko | Web Security Insights\nIndependent implementation.",18));buttonInto(content,"Web Security Insights",()->{showBrowser();address.setText("https://www.websecurityinsights.my.id/");navigate();});}
+    private void toggleTheme(){String current=page;dark=!dark;prefs.edit().putBoolean("dark",dark).apply();if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);destroyEditor();buildShell();switch(current){case "HackBar":showWorkspace();break;case "Practice API Client":showApiClient();break;case "Interceptor":showInterceptor();break;case "Repeater":showRepeater();break;case "Intruder (lab)":showIntruder();break;case "HTTP History":showHistory();break;case "Comparer":showComparer();break;case "Certificate Manager":showCertificates();break;case "Hash tools":showHash();break;case "JWT Analyzer":showJwt();break;case "Query manager":showTemplates();break;case "Cookie inspector":showCookies();break;case "Security lessons":showLessons();break;case "Plugin Manager":showPlugins();break;default:showBrowser();}}
     private JSONArray bookmarks(){try{return new JSONArray(prefs.getString("bookmarks","[]"));}catch(Exception e){return new JSONArray();}}
     private void saveBookmark(){String url=browser.getUrl();if(practice||url==null||!validHttps(url)){notice("Open an HTTPS page before bookmarking.");return;}JSONArray a=bookmarks();for(int i=0;i<a.length();i++)if(url.equals(a.optString(i))){notice("Already saved.");return;}if(a.length()>=100){notice("Bookmark list is full.");return;}a.put(url);prefs.edit().putString("bookmarks",a.toString()).apply();notice("Bookmark saved.");}
     private void showBookmarks(){setScreen("Bookmarks");ScrollView scroll=new ScrollView(this);LinearLayout box=column();JSONArray a=bookmarks();if(a.length()==0)box.addView(text("No saved bookmarks.",16));for(int i=0;i<a.length();i++){String url=a.optString(i);final int index=i;if(!validHttps(url))continue;buttonInto(box,url,()->{showBrowser();address.setText(url);navigate();});buttonInto(box,"Remove bookmark "+(i+1),()->{JSONArray b=bookmarks();b.remove(index);prefs.edit().putString("bookmarks",b.toString()).apply();showBookmarks();});}scroll.addView(box);content.addView(scroll);}
@@ -333,7 +377,7 @@ public final class MainActivity extends Activity {
     private void showImported(){setScreen("Imported HTML");ScrollView sc=new ScrollView(this);TextView source=text(importedDocument,13);source.setTextIsSelectable(true);sc.addView(source);content.addView(sc,new LinearLayout.LayoutParams(-1,0,1));buttonInto(content,"View link labels",()->showTextScreen("Imported document links",WorkspacePolicy.links(importedDocument)));buttonInto(content,"Return to browser",this::showBrowser);}
     private void showTextScreen(String title,String value){setScreen(title);ScrollView scroll=new ScrollView(this);TextView t=text(value,13);t.setTextIsSelectable(true);scroll.addView(t);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buttonInto(content,"Return to browser",this::showBrowser);}
     private void importDocument(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("text/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,IMPORT_HTML);}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT_REPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&reportDraft!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException("Destination unavailable");out.write(reportDraft.getBytes(StandardCharsets.UTF_8));notice("Report exported.");}catch(IOException e){notice("Report export failed.");}}reportDraft=null;return;}if(request==IMPORT_HTML&&result==RESULT_OK&&data!=null&&data.getData()!=null){try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException("File unavailable");byte[] bytes=readLimited(in,MAX_DOC);importedDocument=new String(bytes,StandardCharsets.UTF_8);showImported();}catch(IOException e){notice("Cannot import document: "+e.getMessage());}}}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==IMPORT_PLUGIN){if(result==RESULT_OK&&data!=null&&data.getData()!=null){try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException("File unavailable");reviewPlugin(readLimited(in,PluginPackage.MAX_PACKAGE));}catch(IOException e){notice("Plugin import failed.");}}return;}if(request==EXPORT_REPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&reportDraft!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException("Destination unavailable");out.write(reportDraft.getBytes(StandardCharsets.UTF_8));notice("Report exported.");}catch(IOException e){notice("Report export failed.");}}reportDraft=null;return;}if(request==IMPORT_HTML&&result==RESULT_OK&&data!=null&&data.getData()!=null){try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException("File unavailable");byte[] bytes=readLimited(in,MAX_DOC);importedDocument=new String(bytes,StandardCharsets.UTF_8);showImported();}catch(IOException e){notice("Cannot import document: "+e.getMessage());}}}
     private static byte[] readLimited(InputStream in,int max)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>max)throw new IOException("Document too large");out.write(b,0,n);}return out.toByteArray();}
     private String asset(String name){try(InputStream in=getAssets().open(name)){return new String(readLimited(in,MAX_DOC),StandardCharsets.UTF_8);}catch(IOException e){return "";}}
     private void notice(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}

@@ -4,3 +4,7 @@ local.properties
 *.jks
 *.keystore
 .idea/
+
+# Local developer signing keys
+*private*.pem
+*key.pem

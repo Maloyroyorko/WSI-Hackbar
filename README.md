@@ -2,7 +2,7 @@
 
 Android web and API security learning workspace by **Maloy Roy Orko | [Web Security Insights](https://www.websecurityinsights.my.id/)**.
 
-## Phase 3 — 0.3.0
+## Phase 4 — 0.4.0
 
 Original Java Android shell, isolated HTML/JavaScript transformation editor, black-and-white theme, user-provided WSI logo, separate tool screens and an HTTPS browser. No account or remote backend.
 
@@ -25,10 +25,11 @@ Original Java Android shell, isolated HTML/JavaScript transformation editor, bla
 | Query manager | In-session named practice templates |
 | Cookie inspector | Redacted cookie metadata |
 | Security lessons | Defensive web/API lessons and local validation cases |
-| Tools menu | Remaining planned modules are clearly marked |
+| Plugin Manager | Signed declarative packages, import/approval, enable/disable/update/uninstall, offline utilities |
+| Tools menu | Dedicated native screens |
 | Settings | Persisted dark/light selection |
 
-Phase 2 adds an in-process practice API client, request hold/edit/forward/drop, manual fixture repetition, escaped response preview and fixed input-validation cases. There is no external HTTP request engine, device-wide interception, certificate installation, arbitrary-target automation or plugin execution. Phase 3 adds offline analysis tools. JWT verification does not validate claims or authorization. Certificate date status does not establish chain trust. History and templates remain session-only; export contains metadata only. The external browser does not inject scripts, retrieve remote page source or enumerate links; JavaScript is disabled for external browsing. Local practice content is bundled and independent of external sites.
+Phase 2 adds an in-process practice API client, request hold/edit/forward/drop, manual fixture repetition, escaped response preview and fixed input-validation cases. There is no external HTTP request engine, device-wide interception, certificate installation, arbitrary-target automation or arbitrary plugin code execution. Phase 3 adds offline analysis tools. JWT verification does not validate claims or authorization. Certificate date status does not establish chain trust. History and templates remain session-only; export contains metadata only. The external browser does not inject scripts, retrieve remote page source or enumerate links; JavaScript is disabled for external browsing. Local practice content is bundled and independent of external sites.
 
 ## Build
 
@@ -49,7 +50,7 @@ java tests/SyntaxCheck.java app/src/main/java/id/my/websecurityinsights/hackbar/
 java tests/RunPolicyTests.java
 ```
 
-See [Phase 1](docs/PHASE1.md), [Phase 2](docs/PHASE2.md), [Phase 3](docs/PHASE3.md) and [architecture](docs/ARCHITECTURE.md).
+See [Phase 1](docs/PHASE1.md), [Phase 2](docs/PHASE2.md), [Phase 3](docs/PHASE3.md) [Phase 4](docs/PHASE4.md), [plugin SDK](plugin-sdk/README.md) and [architecture](docs/ARCHITECTURE.md).
 
 ## Attribution
 

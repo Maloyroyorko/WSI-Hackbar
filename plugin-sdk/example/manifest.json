@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "my.id.websecurityinsights.jsonpretty",
+  "name": "JSON Pretty Printer",
+  "version": "1.0.0",
+  "author": "Maloy Roy Orko | Web Security Insights",
+  "apiVersion": 1,
+  "entrypoint": "definition.json",
+  "capabilities": ["text.read", "text.write"]
+}

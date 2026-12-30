@@ -1,0 +1,6 @@
+{
+  "operation": "json.format",
+  "input": {"type": "text", "label": "JSON"},
+  "output": {"type": "text", "label": "Formatted JSON"},
+  "options": {"indent": 2}
+}

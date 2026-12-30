@@ -23,3 +23,7 @@ The practice service accepts only strongly typed, built-in exercise identifiers 
 ## Phase 3 offline utilities
 
 Analysis runs locally. History includes exercise, timestamp, status and response byte count only (100 entries max). Templates are session-only, with at most 20 entries. Hashes, JWTs and certificate metadata are computed without transport. The JWT verifier requires explicit algorithm selection and supports HS256 and RS256; claims are not validated. Public certificate inspection does not establish a trust chain. The user chooses a destination for metadata-only reports through the platform document picker. No cookie values, JWTs, private keys or request bodies are included in reports.
+
+## Phase 4 declarative plugins
+
+Signed ZIP data packages are verified in memory without extraction. Manifest and definition have an exact schema, version and capability requirements. Integrity metadata is signed with the developer RSA key and checked against all package content; the user compares the key fingerprint before approval. The app persists verified bytes and enabled state in private preferences and revalidates them on launch. Execution is a fixed host switch over five offline operations, taking only explicit pasted text. Updates require the same signer and higher version; they disable execution pending re-enable.
