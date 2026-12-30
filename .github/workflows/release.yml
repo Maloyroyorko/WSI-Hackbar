@@ -1,0 +1,99 @@
+name: Android Release Packaging
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_stable:
+        description: Publish the owner-signed v1.0.0 release (requires configured secrets)
+        type: boolean
+        default: false
+      physical_device_verified:
+        description: Owner confirms physical Android smoke testing for this revision
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: python3 tests/verify.py
+      - run: node --test tests/editor.test.cjs
+      - run: java tests/RunPolicyTests.java
+      - name: Prepare SDK
+        run: |
+          test -n "$ANDROID_HOME"
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+            test -n "$SDKMANAGER"
+            "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+      - run: gradle --no-daemon :app:assembleRelease :app:lintRelease
+      - run: python3 scripts/dependency-review.py
+      - name: Verify test-signed release packaging
+        if: github.event_name != 'workflow_dispatch' || !inputs.publish_stable
+        run: bash scripts/package-release.sh candidate
+      - name: Sign with owner key
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_stable
+        env:
+          ANDROID_RELEASE_KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          test "${{ github.ref }}" = refs/heads/main
+          test "${{ inputs.physical_device_verified }}" = true
+          bash scripts/package-release.sh stable
+      - name: Verify complete artifact checksums
+        run: |
+          cd dist
+          sha256sum runtime-dependencies.txt dependency-inventory.json >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wsi-hackbar-release-package
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stable && inputs.physical_device_verified && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wsi-hackbar-release-package
+          path: dist
+      - name: Verify exact revision CI and compatibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in android.yml compatibility.yml; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=success" --jq '.total_count')
+            test "$status" -gt 0
+          done
+          cd dist
+          sha256sum -c SHA256SUMS
+          test -f WSI-HackBar-v1.0.0.apk
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 dist/* --target "$GITHUB_SHA" --title "WSI HackBar v1.0.0" --notes-file docs/RELEASE_NOTES.md

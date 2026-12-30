@@ -1,61 +1,101 @@
-# WSI HackBar
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/wsi_logo.webp" width="120" alt="Web Security Insights logo">
+</p>
 
-Android web and API security learning workspace by **Maloy Roy Orko | [Web Security Insights](https://www.websecurityinsights.my.id/)**.
+<h1 align="center">WSI HackBar</h1>
+<p align="center">Android Web &amp; API Security Learning Workbench</p>
+<p align="center"><b>Maloy Roy Orko | <a href="https://www.websecurityinsights.my.id/">Web Security Insights</a></b></p>
 
-## Phase 5 — 0.5.0
+[![Android CI](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml)
+[![Compatibility](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/compatibility.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/compatibility.yml)
+[![Release packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml/badge.svg)](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml)
 
-Original Java Android shell, isolated HTML/JavaScript transformation editor, black-and-white theme, user-provided WSI logo, separate tool screens and an HTTPS browser. No account or remote backend.
+An independent, native Android workspace with hybrid offline editors, a monochrome interface, an isolated practice service, and signed declarative plugins. No mandatory account, backend or subscription.
 
-| Screen | Available now |
+## Download and install
+
+- [GitHub Releases](https://github.com/Maloyroyorko/WSI-Hackbar/releases): owner-signed stable releases, when available.
+- [Android Release Packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml): verified release candidates and checksums.
+- [Android CI](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/android.yml): development debug APKs.
+
+The v1.0.0 source version uses Android API 26–35 as the tested compatibility baseline (minSdk 26, target/compileSdk 35). Test-signed candidates and debug APKs are for evaluation only; they do not share a permanent signing identity with an owner-signed release. See the [installation and usage manual](docs/USER_GUIDE.md) and [release guide](docs/RELEASE_GUIDE.md).
+
+## Tools
+
+| Workspace | Functionality |
 |---|---|
-| Browser | Explicit HTTPS navigation, back/forward/reload, local practice page, find and bookmarks |
-| Local document inspection | Source and link labels for the built-in sample and user-imported text files (rendered as text only) |
-| HackBar | Swipeable title and horizontal chips; editable in-memory request, headers, body, cookies and notes |
-| Encoder | Offline URL transformations, JSON formatting and UTF-8 hex |
-| Practice API Client | REST, SOAP-style and GraphQL-style educational fixtures |
-| Interceptor | Holds and edits one in-process request before forwarding or dropping |
-| Repeater | Manually repeats an editable fixture request |
-| Response preview | Network-disabled render of the last local response |
-| Intruder (lab) | Six fixed input-validation cases, results and stop |
-| HTTP History | Bounded local practice metadata; filter and export |
-| Comparer | Text / normalized JSON comparison |
-| Certificate Manager | Public X.509 PEM inspection, dates and SHA-256 fingerprint |
-| Hash tools | SHA-256 / SHA-384 / SHA-512 calculation and verification |
-| JWT Analyzer | Offline inspection and HS256 / RS256 verification |
-| Query manager | In-session named practice templates |
-| Cookie inspector | Redacted cookie metadata |
-| Security lessons | Defensive web/API lessons and local validation cases |
-| Plugin Manager | Signed declarative packages, import/approval, enable/disable/update/uninstall, offline utilities |
-| Tools menu | Dedicated native screens |
-| Settings | Persisted dark/light selection; privacy controls and protected local records |
+| Browser | Explicit HTTPS browsing, navigation, find and bookmarks; JavaScript disabled for remote pages |
+| HackBar | Swipeable request, header, body, cookie, notes and encoding drafts |
+| Local document inspection | Imported HTML source and link labels as text; bundled practice page |
+| Practice API Client | In-process REST, SOAP-style and GraphQL-style request/response exercises |
+| Interceptor | Manually hold, inspect, edit, forward or drop one cooperating local practice request |
+| Repeater | Edit and manually resend built-in practice fixtures |
+| Response renderer | Network-disabled response snapshot |
+| Intruder (lab) | Six fixed validation examples with status, size, local timing and cancellation |
+| HTTP History | Bounded practice-session metadata, filtering and export |
+| Comparer | Text and normalized JSON comparison |
+| Certificate Manager | Inspect supplied public X.509 PEM, dates, issuer, subject and fingerprint |
+| Encoders / decoders | URL, Base64, UTF-8 hex, binary, byte values, Unicode, HTML entities and JSON formatting |
+| Hash tools | SHA-256, SHA-384 and SHA-512 calculation and expected-digest comparison |
+| JWT Analyzer | Offline signed token inspection and HS256/RS256 signature verification |
+| Query manager | Named session-only practice templates |
+| Cookie inspector | Redacted cookie names and flag metadata |
+| Security lessons | Defensive web/API guidance and isolated validation exercises |
+| Plugin Manager | Signed data-only package import, approval, enable, disable, update, execute and remove |
+| Privacy controls | Protected bookmarks/plugin approvals; clear sessions, browsing data and plugin state |
 
-Phase 2 adds an in-process practice API client, request hold/edit/forward/drop, manual fixture repetition, escaped response preview and fixed input-validation cases. There is no external HTTP request engine, device-wide interception, certificate installation, arbitrary-target automation or arbitrary plugin code execution. Phase 3 adds offline analysis tools. JWT verification does not validate claims or authorization. Certificate date status does not establish chain trust. History and templates remain session-only; export contains metadata only. The external browser does not inject scripts, retrieve remote page source or enumerate links; JavaScript is disabled for external browsing. Local practice content is bundled and independent of external sites.
+This is a learning workbench, not a general-purpose traffic interception proxy. The request modules do not transmit external HTTP traffic or accept arbitrary destinations; REST/SOAP/GraphQL are educational representations. Intruder runs only fixed local cases. Certificate inspection does not install a CA or establish trust-chain validity. JWT verification is signature-only, not claims validation.
 
-## Build
+## Architecture
 
-Install Android Studio or Android command-line tools, Android SDK 35, Build Tools 35.0.0, JDK 17 and Gradle 8.9. Open the repository in Android Studio, allow dependency sync and select Run. From the root, with Gradle on PATH:
+```text
+Android native Java UI
+  ├── HTTPS browser (no bridge or remote JS)
+  ├── Local draft workspace / isolated offline HTML editor
+  ├── In-process request and practice service
+  ├── Offline security analysis and response preview
+  ├── Signed declarative plugin registry
+  └── Android Keystore authenticated private storage
+```
+
+[Architecture and security boundaries](docs/ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security reporting](SECURITY.md)
+
+## Build from source
+
+Requirements: Android Studio or command-line tools, Android SDK and Build Tools 35.0.0, JDK 17, Gradle 8.9.
 
 ```sh
 gradle :app:assembleDebug :app:lintDebug
+gradle :app:assembleRelease :app:lintRelease
 ```
 
-Expected APK: `app/build/outputs/apk/debug/app-debug.apk`. No Gradle wrapper or prebuilt APK is included. The GitHub Actions workflow installs the required tooling and uploads the debug APK after successful compilation and lint.
+Outputs: `app/build/outputs/apk/debug/app-debug.apk` and unsigned release APK in `app/build/outputs/apk/release/`. For permanent signing, follow the [release guide](docs/RELEASE_GUIDE.md).
 
-## Local checks
+## Verify and test
 
 ```sh
 python3 tests/verify.py
 node --test tests/editor.test.cjs
 java tests/SyntaxCheck.java app/src/main/java/id/my/websecurityinsights/hackbar/*.java
 java tests/RunPolicyTests.java
+gradle :app:connectedDebugAndroidTest
 ```
 
-See [Phase 1](docs/PHASE1.md), [Phase 2](docs/PHASE2.md), [Phase 3](docs/PHASE3.md), [Phase 4](docs/PHASE4.md), [Phase 5](docs/PHASE5.md), [plugin SDK](plugin-sdk/README.md) and [architecture](docs/ARCHITECTURE.md).
+Android CI builds and lints. Compatibility CI uses Android 8.0 / API 26 and Android 15 / API 35 emulators. Physical-device verification remains a separate stable-release requirement.
 
-## Security and device testing
+## Developer documentation
 
-App-private bookmark and plugin records use Android Keystore-backed AES-GCM authenticated encryption. Drafts and live URLs are not persisted in saved state. Privacy controls clear local session data, browsing data and stored plugin approvals. The Android Compatibility workflow exercises native navigation, rotation and Keystore storage on API 26 and 35 emulators. Real-device checks remain required.
+- [User manual](docs/USER_GUIDE.md)
+- [Plugin SDK manual](plugin-sdk/README.md)
+- [Plugin example](plugin-sdk/example/)
+- [Signing and release guide](docs/RELEASE_GUIDE.md)
+- [Release notes](docs/RELEASE_NOTES.md)
+- [Architecture](docs/ARCHITECTURE.md)
 
-## Attribution
+## Development milestones
 
-Inspired by the concepts of DH-HackBar and Burp Suite. Neither product's application source, APK, interface assets nor payload collection is distributed. The supplied WSI logo is a project brand asset, not third-party application artwork. The repository retains its existing CC0 1.0 license for original code; logo rights remain with Web Security Insights.
+[Phase 1](docs/PHASE1.md) · [Phase 2](docs/PHASE2.md) · [Phase 3](docs/PHASE3.md) · [Phase 4](docs/PHASE4.md) · [Phase 5](docs/PHASE5.md) · [Phase 6](docs/PHASE6.md)
+
+## License and credits
+
+Original source code is released under the repository's [CC0 1.0 Universal](LICENSE) terms. Web Security Insights branding remains a project brand asset. Inspired by the concepts of DH-HackBar and Burp Suite, without redistributing their source, APK, UI assets or payload collection.

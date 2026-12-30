@@ -8,3 +8,8 @@ local.properties
 # Local developer signing keys
 *private*.pem
 *key.pem
+
+/dist/
+*.p12
+*.keystore
+*.jks
