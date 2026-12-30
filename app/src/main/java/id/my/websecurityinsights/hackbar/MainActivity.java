@@ -214,15 +214,98 @@ public final class MainActivity extends Activity {
         buttonInto(box,"Forward saved request",()->{repeaterDraft=lab.pending();lab.forward();showResponsePreview();});
         buttonInto(box,"Drop request",()->{lab.drop();showInterceptor();});
     }
+    private TextView messagePane(LinearLayout box,String label,int height){
+        box.addView(text(label,15));
+        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(surface());
+        TextView message=text("",13);message.setTypeface(android.graphics.Typeface.MONOSPACE);
+        message.setTextIsSelectable(true);message.setSaveEnabled(false);
+        scroll.addView(message,new ScrollView.LayoutParams(-1,-2));
+        box.addView(scroll,new LinearLayout.LayoutParams(-1,dp(height)));
+        return message;
+    }
     private void showRepeater(){
         LinearLayout box=labForm("Repeater");
         if(repeaterDraft==null)repeaterDraft=new PracticeService.Request(PracticeService.Exercise.REST_PROFILE,"Demo user");
         Spinner exercise=exercisePicker(box,repeaterDraft.exercise);
         EditText name=nameField(box,repeaterDraft.displayName);
-        TextView result=text(lab.lastResponse()==null?"No response yet.":lab.lastResponse().raw(),14);result.setTextIsSelectable(true);box.addView(result);
-        buttonInto(box,"Send once",()->{try{repeaterDraft=new PracticeService.Request((PracticeService.Exercise)exercise.getSelectedItem(),name.getText().toString());result.setText(lab.repeat(repeaterDraft).raw());}catch(IllegalArgumentException e){notice(e.getMessage());}});
-        buttonInto(box,"Open rendered response",this::showResponsePreview);
+        TextView request=messagePane(box,"Request · live fixture preview",168);
+        LinearLayout actions=row();box.addView(actions);
+        Button send=button("Send once",()->{});Button render=button("Render response",this::showResponsePreview);
+        actions.addView(send,new LinearLayout.LayoutParams(0,-2,1));actions.addView(render,new LinearLayout.LayoutParams(0,-2,1));
+        TextView result=messagePane(box,"Response · last matching request",190);
+        Runnable refresh=()->{
+            try{
+                repeaterDraft=new PracticeService.Request((PracticeService.Exercise)exercise.getSelectedItem(),name.getText().toString());
+                populateTokenPreview(request,repeaterDraft.wirePreview());
+                PracticeService.Request last=lab.last();
+                boolean matches=last!=null&&last.exercise==repeaterDraft.exercise&&last.displayName.equals(repeaterDraft.displayName);
+                result.setText(matches&&lab.lastResponse()!=null?lab.lastResponse().raw():"Send the current fixture to view its response.");
+                render.setEnabled(matches&&lab.lastResponse()!=null);send.setEnabled(true);
+            }catch(IllegalArgumentException e){request.setText(e.getMessage());result.setText("Invalid draft.");render.setEnabled(false);send.setEnabled(false);}
+        };
+        send.setOnClickListener(v->{try{repeaterDraft=new PracticeService.Request((PracticeService.Exercise)exercise.getSelectedItem(),name.getText().toString());lab.repeat(repeaterDraft);refresh.run();}catch(IllegalArgumentException e){notice(e.getMessage());}});
+        exercise.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> parent,View v,int position,long id){refresh.run();}
+            public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        name.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){refresh.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        buttonInto(box,"Inspect pasted HTTP / JWT offline",this::showOfflineMessage);
         buttonInto(box,"Clear local session",()->{lab.reset();repeaterDraft=null;showRepeater();});
+        refresh.run();
+    }
+    private void populateTokenPreview(TextView target,String message){
+        android.text.SpannableString colored=new android.text.SpannableString(message);
+        java.util.regex.Matcher tokens=java.util.regex.Pattern.compile("(?<![A-Za-z0-9_.-])[A-Za-z0-9_-]{2,4096}\\.[A-Za-z0-9_-]{2,8192}\\.[A-Za-z0-9_-]{2,4096}(?![A-Za-z0-9_.-])").matcher(message);
+        int found=0;
+        while(found<8&&tokens.find()){
+            final String token=tokens.group();
+            try{
+                String[] parts=AdvancedTools.jwtParts(token);
+                if(!(parseBoundedJson(AdvancedTools.jwtText(parts[0])) instanceof org.json.JSONObject)||!(parseBoundedJson(AdvancedTools.jwtText(parts[1])) instanceof org.json.JSONObject))continue;
+                java.util.Base64.getUrlDecoder().decode(parts[2]);
+            }catch(Exception e){continue;}
+            found++;
+            colored.setSpan(new android.text.style.ClickableSpan(){
+                @Override public void onClick(View widget){showJwtDraft(token);}
+                @Override public void updateDrawState(android.text.TextPaint paint){paint.setColor(dark?Color.rgb(128,228,160):Color.rgb(0,110,48));paint.setUnderlineText(true);}
+            },tokens.start(),tokens.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        target.setText(colored);target.setTextIsSelectable(found==0);
+        if(found>0)target.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+    }
+    private void showOfflineMessage(){
+        LinearLayout box=utilityForm("HTTP / JWT Inspector","Paste a message for offline inspection. Green underlined JWTs open a decoded JSON draft. No request is transmitted or signed.");
+        EditText input=inputArea(box,"Paste HTTP message or JWT");
+        input.setTypeface(android.graphics.Typeface.MONOSPACE);input.setInputType(input.getInputType()|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        TextView preview=messagePane(box,"Message preview",240);
+        buttonInto(box,"Inspect message",()->populateTokenPreview(preview,input.getText().toString()));
+        buttonInto(box,"Clear",()->{input.setText("");preview.setText("");});
+        buttonInto(box,"Back to Repeater",this::showRepeater);
+    }
+    private void showJwtDraft(String token){
+        try{
+            String[] parts=AdvancedTools.jwtParts(token);
+            String h=((org.json.JSONObject)parseBoundedJson(AdvancedTools.jwtText(parts[0]))).toString(2);
+            String p=((org.json.JSONObject)parseBoundedJson(AdvancedTools.jwtText(parts[1]))).toString(2);
+            ScrollView scroll=new ScrollView(this);LinearLayout box=column();box.setPadding(dp(12),0,dp(12),dp(12));scroll.addView(box);
+            box.addView(text("Unverified decoded JSON · editing creates a local draft only. No token is generated or sent.",13));
+            box.addView(text("Header",15));EditText header=inputArea(box,"Header JSON");header.setText(h);
+            box.addView(text("Payload",15));EditText payload=inputArea(box,"Payload JSON");payload.setText(p);
+            header.setTypeface(android.graphics.Typeface.MONOSPACE);payload.setTypeface(android.graphics.Typeface.MONOSPACE);
+            header.setInputType(header.getInputType()|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);payload.setInputType(payload.getInputType()|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            TextView status=resultArea(box);
+            buttonInto(box,"Validate JSON draft",()->{try{
+                Object a=parseBoundedJson(header.getText().toString()),b=parseBoundedJson(payload.getText().toString());
+                if(!(a instanceof org.json.JSONObject)||!(b instanceof org.json.JSONObject))throw new IllegalArgumentException();
+                status.setText("JSON objects valid. Draft is unverified and not a signed JWT.");
+            }catch(Exception e){status.setText("Invalid JSON object.");}});
+            AlertDialog d=dialog().setTitle("JWT JSON editor").setView(scroll).setNegativeButton("Close",null).create();
+            d.setOnDismissListener(x->{header.setText("");payload.setText("");status.setText("");});d.show();
+        }catch(Exception e){notice("Malformed JWT.");}
     }
     private void showResponsePreview(){
         PracticeService.Response response=lab.lastResponse();

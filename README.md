@@ -10,7 +10,7 @@
 
 **[⬇ Download WSI HackBar v1.0.0 APK package](https://github.com/Maloyroyorko/WSI-Hackbar/actions/runs/52713454306/artifacts/18224832239)**
 
-Extract `WSI-HackBar-v1.0.0-test-signed.apk` from the ZIP and install on Android 8.0 or later. GitHub sign-in may be required. If this artifact expires, use the latest successful release-packaging workflow below.
+This pinned download is the previously verified release candidate; check the release-packaging workflow for newer builds. Extract `WSI-HackBar-v1.0.0-test-signed.apk` from the ZIP and install on Android 8.0 or later. GitHub sign-in may be required. If this artifact expires, use the latest successful release-packaging workflow below.
 
 - [GitHub Releases](https://github.com/Maloyroyorko/WSI-Hackbar/releases): owner-signed stable releases, when available.
 - [Android Release Packaging](https://github.com/Maloyroyorko/WSI-Hackbar/actions/workflows/release.yml): verified release candidates and checksums.
@@ -33,7 +33,8 @@ An independent, native Android workspace with hybrid offline editors, a monochro
 | Local document inspection | Imported HTML source and link labels as text; bundled practice page |
 | Practice API Client | In-process REST, SOAP-style and GraphQL-style request/response exercises |
 | Interceptor | Manually hold, inspect, edit, forward or drop one cooperating local practice request |
-| Repeater | Edit and manually resend built-in practice fixtures |
+| Repeater | Vertical request/response panes, live fixture preview and manual local send |
+| HTTP / JWT Inspector | Offline pasted-message preview, green clickable token highlighting and editable decoded JSON drafts; no token generation or transmission |
 | Response renderer | Network-disabled response snapshot |
 | Intruder (lab) | Six fixed validation examples with status, size, local timing and cancellation |
 | HTTP History | Bounded practice-session metadata, filtering and export |
