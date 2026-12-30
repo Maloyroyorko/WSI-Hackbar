@@ -38,37 +38,31 @@ public final class MainActivity extends Activity {
     private WebView responsePreview;
     private static final int IMPORT_HTML = 7, EXPORT_REPORT=8, IMPORT_PLUGIN=9;
     private final PluginRegistry plugins=new PluginRegistry();
-    private SharedPreferences pluginPrefs;
+    private SecureStore pluginPrefs, privatePrefs;
     private int rejectedPlugins;
     private String reportDraft;
+    private final java.util.concurrent.ThreadPoolExecutor fileWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(2));
+    private volatile boolean destroyed;
+    private void fileTask(Runnable task){try{fileWorker.execute(task);}catch(java.util.concurrent.RejectedExecutionException e){notice("Workspace is busy. Try again.");}}
+    private void aliveUi(Runnable task){runOnUiThread(()->{if(!destroyed)task.run();});}
     private final Map<String,PracticeService.Request> templates=new LinkedHashMap<>();
     private static final int MAX_DOC = 512 * 1024;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("workspace", MODE_PRIVATE);
-        pluginPrefs=getSharedPreferences("plugins_v1",MODE_PRIVATE);restorePlugins();
+        privatePrefs=new SecureStore(this,"private_v2");pluginPrefs=new SecureStore(this,"plugin_secure_v2");
+        migrateStorage();restorePlugins();
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         dark = prefs.getBoolean("dark", false);
-        if (saved != null) {
-            dark = saved.getBoolean("dark", dark);
-            practice = saved.getBoolean("practice", true);
-            selectedCategory = Math.max(0, Math.min(categories.length - 1, saved.getInt("category")));
-            for (String name : categories) drafts.put(name, saved.getString("draft_" + name, ""));
-        }
-        localDocument = asset("practice.html");
-        buildShell();
-        browser = new WebView(this);
-        configureBrowser();
-        if (saved != null && !practice && validHttps(saved.getString("lastUrl", ""))) { browser.loadUrl(saved.getString("lastUrl")); } else openPractice();
-        showBrowser();
+        if(saved!=null)selectedCategory=Math.max(0,Math.min(categories.length-1,saved.getInt("category")));
+        localDocument=asset("practice.html");
+        buildShell();browser=new WebView(this);configureBrowser();openPractice();
+        if(saved!=null&&"HackBar".equals(saved.getString("screen")))showWorkspace();else showBrowser();
     }
-    @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        out.putBoolean("dark", dark);
-        out.putBoolean("practice", practice);
-        out.putInt("category", selectedCategory);
-        for (String name : categories) out.putString("draft_" + name, drafts.getOrDefault(name, ""));
-        if (browser != null && !practice) out.putString("lastUrl", browser.getUrl());
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);out.putInt("category",selectedCategory);
+        out.putString("screen",page.equals("HackBar")?"HackBar":"Browser");
     }
     private int dp(float n) { return (int)(n * getResources().getDisplayMetrics().density + .5f); }
     private int bg() { return dark ? Color.rgb(17,17,17) : Color.WHITE; }
@@ -77,18 +71,18 @@ public final class MainActivity extends Activity {
     private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
     private LinearLayout row() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
     private TextView text(String value, int size) { TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(fg()); t.setPadding(dp(8),dp(6),dp(8),dp(6)); return t; }
-    private Button button(String title, Runnable run) { Button b = new Button(this); b.setText(title); b.setAllCaps(false); b.setTextColor(fg()); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(surface())); b.setMinHeight(dp(48)); b.setOnClickListener(v -> run.run()); return b; }
+    private Button button(String title, Runnable run) { Button b = new Button(this); b.setText(title); b.setAllCaps(false); b.setTextColor(fg()); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(surface())); b.setMinHeight(dp(48));b.setMinimumWidth(dp(48)); b.setOnClickListener(v -> run.run()); return b; }
     private void buttonInto(LinearLayout l,String s,Runnable r) { l.addView(button(s,r)); }
-    private EditText field(String value, String hint) { EditText e = new EditText(this); e.setTextColor(fg()); e.setHintTextColor(dark ? Color.LTGRAY : Color.DKGRAY); e.setHint(hint); e.setText(value); e.setTextSize(14); return e; }
+    private EditText field(String value, String hint) { EditText e = new EditText(this); e.setTextColor(fg()); e.setHintTextColor(dark ? Color.LTGRAY : Color.DKGRAY); e.setHint(hint); e.setSaveEnabled(false);e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);e.setText(value);e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4096)}); e.setTextSize(14); return e; }
     private void buildShell() {
-        root = column(); root.setBackgroundColor(bg());
+        root = column(); root.setBackgroundColor(bg());root.setSaveFromParentEnabled(false);
         root.setOnApplyWindowInsetsListener((v,insets) -> { v.setPadding(0,insets.getSystemWindowInsetTop(),0,insets.getSystemWindowInsetBottom()); return insets.consumeSystemWindowInsets(); });
         getWindow().setStatusBarColor(bg()); getWindow().setNavigationBarColor(bg());
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         LinearLayout bar = row();
         ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.wsi_logo); logo.setContentDescription("Web Security Insights logo"); bar.addView(logo,new LinearLayout.LayoutParams(dp(44),dp(44)));
         screenTitle = text("WSI HackBar",20); screenTitle.setTypeface(null,android.graphics.Typeface.BOLD);
-        bar.addView(screenTitle,new LinearLayout.LayoutParams(0,dp(50),1));
+        screenTitle.setMaxLines(2);if(android.os.Build.VERSION.SDK_INT>=28)screenTitle.setAccessibilityHeading(true);bar.addView(screenTitle,new LinearLayout.LayoutParams(0,-2,1));
         Button menu = button("☰",this::menu); menu.setContentDescription("Open tools menu"); bar.addView(menu,new LinearLayout.LayoutParams(dp(56),dp(50)));
         root.addView(bar); content=column(); root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
@@ -101,8 +95,12 @@ public final class MainActivity extends Activity {
         page=name; screenTitle.setText(name.equals("Browser")?"WSI HackBar":name); content.removeAllViews();
         destroyEditor();
     }
+    private void hardenWebSettings(WebSettings s){
+        s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
+        s.setSaveFormData(false);s.setSafeBrowsingEnabled(true);s.setMediaPlaybackRequiresUserGesture(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
     private void configureBrowser() {
-        WebSettings s=browser.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setDomStorageEnabled(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setGeolocationEnabled(false);
+        WebSettings s=browser.getSettings(); hardenWebSettings(s);s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setDomStorageEnabled(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setGeolocationEnabled(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
         browser.setWebChromeClient(new WebChromeClient());
         browser.setWebViewClient(new WebViewClient(){
@@ -117,6 +115,7 @@ public final class MainActivity extends Activity {
                 return null;
             }
             @Override public void onPageFinished(WebView v,String url){ practice = url != null && url.startsWith("https://practice.invalid/"); if(address!=null && page.equals("Browser")) address.setText(practice?"Local practice":url); }
+            @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){if(view.getParent()!=null)((android.view.ViewGroup)view.getParent()).removeView(view);view.destroy();browser=new WebView(MainActivity.this);configureBrowser();openPractice();if(page.equals("Browser"))showBrowser();notice("Browser restarted after renderer failure.");return true;}
         });
         browser.setBackgroundColor(bg());
     }
@@ -162,15 +161,16 @@ public final class MainActivity extends Activity {
         buttonInto(editorPanel,"Clear draft",()->input.setText(""));
     }
     private void renderEncoder(){
-        editorWeb=new WebView(this);WebSettings s=editorWeb.getSettings();s.setJavaScriptEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);s.setDomStorageEnabled(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        editorWeb.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});
+        editorWeb=new WebView(this);WebSettings s=editorWeb.getSettings();hardenWebSettings(s);s.setJavaScriptEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);s.setDomStorageEnabled(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        editorWeb.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){destroyEditor();if(page.equals("HackBar"))selectCategory(selectedCategory);notice("Offline editor restarted.");return true;}});
         editorPanel.addView(editorWeb,new LinearLayout.LayoutParams(-1,0,1));
         editorWeb.loadDataWithBaseURL(null,asset("editor.html").replace("{{THEME}}",dark?"dark":"").replace("{{SCRIPT}}",asset("editor.js")),"text/html","UTF-8",null);
     }
+    private AlertDialog.Builder dialog(){return new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);}
     private void menu(){
-        String[] list={"Browser","HackBar","Bookmarks","Import HTML for inspection","Practice API Client","Interceptor","Repeater","Intruder (lab)","HTTP History","Comparer","Certificate Manager","Hash tools","JWT Analyzer","Query manager","Cookie inspector","Security lessons","Plugin Manager","Theme","About"};
-        new AlertDialog.Builder(this).setTitle("WSI HackBar tools").setItems(list,(d,i)->{
-            switch(i){case 0:showBrowser();break;case 1:showWorkspace();break;case 2:showBookmarks();break;case 3:importDocument();break;case 4:showApiClient();break;case 5:showInterceptor();break;case 6:showRepeater();break;case 7:showIntruder();break;case 8:showHistory();break;case 9:showComparer();break;case 10:showCertificates();break;case 11:showHash();break;case 12:showJwt();break;case 13:showTemplates();break;case 14:showCookies();break;case 15:showLessons();break;case 16:showPlugins();break;case 17:toggleTheme();break;case 18:showAbout();break;default:showPlanned(list[i]);}
+        String[] list={"Browser","HackBar","Bookmarks","Import HTML for inspection","Practice API Client","Interceptor","Repeater","Intruder (lab)","HTTP History","Comparer","Certificate Manager","Hash tools","JWT Analyzer","Query manager","Cookie inspector","Security lessons","Plugin Manager","Privacy controls","Theme","About"};
+        dialog().setTitle("WSI HackBar tools").setItems(list,(d,i)->{
+            switch(i){case 0:showBrowser();break;case 1:showWorkspace();break;case 2:showBookmarks();break;case 3:importDocument();break;case 4:showApiClient();break;case 5:showInterceptor();break;case 6:showRepeater();break;case 7:showIntruder();break;case 8:showHistory();break;case 9:showComparer();break;case 10:showCertificates();break;case 11:showHash();break;case 12:showJwt();break;case 13:showTemplates();break;case 14:showCookies();break;case 15:showLessons();break;case 16:showPlugins();break;case 17:showPrivacy();break;case 18:toggleTheme();break;case 19:showAbout();break;default:showPlanned(list[i]);}
         }).show();
     }
 
@@ -230,8 +230,8 @@ public final class MainActivity extends Activity {
         setScreen("Response preview");
         content.addView(text("Local snapshot · no public URL or script execution",12));
         responsePreview=new WebView(this);
-        WebSettings s=responsePreview.getSettings();s.setJavaScriptEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);s.setDomStorageEnabled(false);
-        responsePreview.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});
+        WebSettings s=responsePreview.getSettings();hardenWebSettings(s);s.setJavaScriptEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);s.setDomStorageEnabled(false);
+        responsePreview.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){destroyPreview();if(page.equals("Response preview"))showResponsePreview();return true;}});
         content.addView(responsePreview,new LinearLayout.LayoutParams(-1,0,1));responsePreview.loadDataWithBaseURL(null,response.preview(),"text/html","UTF-8",null);
         buttonInto(content,"Raw response",()->showTextScreen("Practice response",response.raw()));
         buttonInto(content,"Back to Repeater",this::showRepeater);
@@ -259,7 +259,7 @@ public final class MainActivity extends Activity {
         EditText e=field("",hint);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);e.setMinLines(3);e.setGravity(Gravity.TOP);e.setSaveEnabled(false);e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(AdvancedTools.LIMIT)});box.addView(e);return e;
     }
     private TextView resultArea(LinearLayout box){TextView t=text("",14);t.setTextIsSelectable(true);box.addView(t);return t;}
-    private Spinner choices(LinearLayout box,String... values){Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values);s.setAdapter(a);box.addView(s);return s;}
+    private Spinner choices(LinearLayout box,String... values){Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,values){@Override public View getView(int position,View convertView,android.view.ViewGroup parent){View view=super.getView(position,convertView,parent);if(view instanceof TextView)((TextView)view).setTextColor(fg());return view;}};a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);box.addView(s);return s;}
     private void showHistory(){
         LinearLayout box=utilityForm("HTTP History","Metadata from the current practice session. Request names, cookie values and bodies are not stored in history.");
         EditText query=field("","Filter exercise or status");query.setSingleLine(true);box.addView(query);
@@ -338,24 +338,24 @@ public final class MainActivity extends Activity {
     }
     private void showPlugins(){
         LinearLayout box=utilityForm("Plugin Manager","Signed API v1 data packages. Utilities receive only text you paste; no network, arbitrary code, captured traffic or credentials. New plugins are disabled until enabled.");
-        if(rejectedPlugins>0)box.addView(text("Unverified stored packages ignored: "+rejectedPlugins,13));
+        if(rejectedPlugins+pluginPrefs.errorCount()>0)box.addView(text("Unverified or unreadable stored plugin records detected.",13));
         buttonInto(box,"Import .wsi-plugin",()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,IMPORT_PLUGIN);});
         buttonInto(box,"Review bundled JSON Pretty Printer",()->{try(InputStream in=getAssets().open("json-pretty.wsi-plugin")){reviewPlugin(readLimited(in,PluginPackage.MAX_PACKAGE));}catch(Exception e){notice("Sample package unavailable.");}});
         if(plugins.all().isEmpty())box.addView(text("No plugins installed.",15));
         for(PluginPackage p:plugins.all()){
             box.addView(text(p.name+" · "+p.version+"\n"+p.author+"\n"+p.operation+" · "+(plugins.enabled(p.id)?"Enabled":"Disabled"),15));
-            buttonInto(box,"Details / permissions",()->new AlertDialog.Builder(this).setTitle(p.name).setMessage("ID: "+p.id+"\nVersion: "+p.version+"\nSigner SHA-256: "+p.fingerprint+"\nCapabilities: text.read, text.write\n"+p.readme).setPositiveButton("Close",null).show());
+            buttonInto(box,"Details / permissions",()->dialog().setTitle(p.name).setMessage("ID: "+p.id+"\nVersion: "+p.version+"\nSigner SHA-256: "+p.fingerprint+"\nCapabilities: text.read, text.write\n"+p.readme).setPositiveButton("Close",null).show());
             buttonInto(box,plugins.enabled(p.id)?"Disable "+p.name:"Enable "+p.name,()->{
                 boolean next=!plugins.enabled(p.id);if(!pluginPrefs.edit().putBoolean("enabled."+p.id,next).commit()){notice("Could not save state.");return;}plugins.setEnabled(p.id,next);showPlugins();
             });
             if(plugins.enabled(p.id))buttonInto(box,"Open "+p.name,()->showPluginRun(p));
-            buttonInto(box,"Uninstall "+p.name,()->new AlertDialog.Builder(this).setTitle("Remove "+p.name+"?").setMessage("Removes this data package and its local approval.").setPositiveButton("Remove",(d,w)->{if(pluginPrefs.edit().remove("package."+p.id).remove("signer."+p.id).remove("enabled."+p.id).commit()){plugins.remove(p.id);showPlugins();}else notice("Could not remove package.");}).setNegativeButton("Cancel",null).show());
+            buttonInto(box,"Uninstall "+p.name,()->dialog().setTitle("Remove "+p.name+"?").setMessage("Removes this data package and its local approval.").setPositiveButton("Remove",(d,w)->{if(pluginPrefs.edit().remove("package."+p.id).remove("signer."+p.id).remove("enabled."+p.id).commit()){plugins.remove(p.id);showPlugins();}else notice("Could not remove package.");}).setNegativeButton("Cancel",null).show());
         }
     }
     private void reviewPlugin(byte[] data){
         try{
             PluginPackage p=PluginPackage.read(data);plugins.checkInstall(p);boolean update=plugins.get(p.id)!=null;
-            new AlertDialog.Builder(this).setTitle(update?"Review plugin update":"Review plugin installation").setMessage(p.name+" · "+p.version+"\nAuthor: "+p.author+"\nID: "+p.id+"\nOperation: "+p.operation+"\nPermissions: read your pasted text; return text.\nSigner SHA-256:\n"+p.fingerprint+"\n\nSignature integrity verified. Confirm the fingerprint against a trusted developer source; author identity is not independently verified. The package will be disabled.").setPositiveButton(update?"Approve update":"Approve install",(d,w)->{
+            dialog().setTitle(update?"Review plugin update":"Review plugin installation").setMessage(p.name+" · "+p.version+"\nAuthor: "+p.author+"\nID: "+p.id+"\nOperation: "+p.operation+"\nPermissions: read your pasted text; return text.\nSigner SHA-256:\n"+p.fingerprint+"\n\nSignature integrity verified. Confirm the fingerprint against a trusted developer source; author identity is not independently verified. The package will be disabled.").setPositiveButton(update?"Approve update":"Approve install",(d,w)->{
                 try{plugins.checkInstall(p);if(!pluginPrefs.edit().putString("package."+p.id,java.util.Base64.getEncoder().encodeToString(p.bytes())).putString("signer."+p.id,p.fingerprint).putBoolean("enabled."+p.id,false).commit()){notice("Could not save package.");return;}plugins.install(p);showPlugins();}catch(IllegalArgumentException e){notice(e.getMessage());}
             }).setNegativeButton("Cancel",null).show();
         }catch(Exception e){notice("Plugin rejected: "+(e.getMessage()==null?"invalid package":e.getMessage()));}
@@ -366,21 +366,59 @@ public final class MainActivity extends Activity {
         buttonInto(box,"Clear",()->{input.setText("");result.setText("");});buttonInto(box,"Plugin Manager",this::showPlugins);
     }
     private void showPlanned(String title){setScreen(title);content.addView(text(title+" is scheduled for a later development phase. This module is not implemented yet.",16));buttonInto(content,"Back to workspace",this::showWorkspace);}
-    private void showAbout(){setScreen("About");content.addView(text("WSI HackBar · 0.4.0 Phase 4\nMaloy Roy Orko | Web Security Insights\nIndependent implementation.",18));buttonInto(content,"Web Security Insights",()->{showBrowser();address.setText("https://www.websecurityinsights.my.id/");navigate();});}
-    private void toggleTheme(){String current=page;dark=!dark;prefs.edit().putBoolean("dark",dark).apply();if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);destroyEditor();buildShell();switch(current){case "HackBar":showWorkspace();break;case "Practice API Client":showApiClient();break;case "Interceptor":showInterceptor();break;case "Repeater":showRepeater();break;case "Intruder (lab)":showIntruder();break;case "HTTP History":showHistory();break;case "Comparer":showComparer();break;case "Certificate Manager":showCertificates();break;case "Hash tools":showHash();break;case "JWT Analyzer":showJwt();break;case "Query manager":showTemplates();break;case "Cookie inspector":showCookies();break;case "Security lessons":showLessons();break;case "Plugin Manager":showPlugins();break;default:showBrowser();}}
-    private JSONArray bookmarks(){try{return new JSONArray(prefs.getString("bookmarks","[]"));}catch(Exception e){return new JSONArray();}}
-    private void saveBookmark(){String url=browser.getUrl();if(practice||url==null||!validHttps(url)){notice("Open an HTTPS page before bookmarking.");return;}JSONArray a=bookmarks();for(int i=0;i<a.length();i++)if(url.equals(a.optString(i))){notice("Already saved.");return;}if(a.length()>=100){notice("Bookmark list is full.");return;}a.put(url);prefs.edit().putString("bookmarks",a.toString()).apply();notice("Bookmark saved.");}
-    private void showBookmarks(){setScreen("Bookmarks");ScrollView scroll=new ScrollView(this);LinearLayout box=column();JSONArray a=bookmarks();if(a.length()==0)box.addView(text("No saved bookmarks.",16));for(int i=0;i<a.length();i++){String url=a.optString(i);final int index=i;if(!validHttps(url))continue;buttonInto(box,url,()->{showBrowser();address.setText(url);navigate();});buttonInto(box,"Remove bookmark "+(i+1),()->{JSONArray b=bookmarks();b.remove(index);prefs.edit().putString("bookmarks",b.toString()).apply();showBookmarks();});}scroll.addView(box);content.addView(scroll);}
-    private void find(){EditText f=field("","Search visible page");new AlertDialog.Builder(this).setTitle("Find in page").setView(f).setPositiveButton("Find",(d,w)->{browser.findAllAsync(f.getText().toString());}).setNeutralButton("Next",(d,w)->browser.findNext(true)).setNegativeButton("Clear",(d,w)->browser.clearMatches()).show();}
+    private void showAbout(){setScreen("About");content.addView(text("WSI HackBar · 0.5.0 Phase 5\nMaloy Roy Orko | Web Security Insights\nIndependent implementation.",18));buttonInto(content,"Web Security Insights",()->{showBrowser();address.setText("https://www.websecurityinsights.my.id/");navigate();});}
+    private void toggleTheme(){String current=page;dark=!dark;prefs.edit().putBoolean("dark",dark).apply();if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);destroyEditor();buildShell();switch(current){case "HackBar":showWorkspace();break;case "Practice API Client":showApiClient();break;case "Interceptor":showInterceptor();break;case "Repeater":showRepeater();break;case "Intruder (lab)":showIntruder();break;case "HTTP History":showHistory();break;case "Comparer":showComparer();break;case "Certificate Manager":showCertificates();break;case "Hash tools":showHash();break;case "JWT Analyzer":showJwt();break;case "Query manager":showTemplates();break;case "Cookie inspector":showCookies();break;case "Security lessons":showLessons();break;case "Plugin Manager":showPlugins();break;case "Privacy controls":showPrivacy();break;default:showBrowser();}}
+    private JSONArray bookmarks(){try{return new JSONArray(privatePrefs.getString("bookmarks","[]"));}catch(Exception e){return new JSONArray();}}
+    private void saveBookmark(){
+        String url=browser.getUrl();if(practice||url==null||!validHttps(url)){notice("Open an HTTPS page before bookmarking.");return;}
+        url=WorkspacePolicy.bookmarkUrl(url);JSONArray a=bookmarks();for(int i=0;i<a.length();i++)if(url.equals(a.optString(i))){notice("Already saved.");return;}
+        if(a.length()>=100){notice("Bookmark list is full.");return;}a.put(url);
+        if(privatePrefs.edit().putString("bookmarks",a.toString()).commit())notice("Saved without query or fragment.");else notice("Secure storage unavailable; bookmark not saved.");
+    }
+    private void showBookmarks(){setScreen("Bookmarks");ScrollView scroll=new ScrollView(this);LinearLayout box=column();JSONArray a=bookmarks();if(a.length()==0)box.addView(text("No saved bookmarks.",16));if(privatePrefs.errorCount()>0)box.addView(text("Some protected records could not be read.",14));for(int i=0;i<a.length();i++){String url=a.optString(i);final int index=i;if(!validHttps(url))continue;buttonInto(box,url,()->{showBrowser();address.setText(url);navigate();});buttonInto(box,"Remove bookmark "+(i+1),()->{JSONArray b=bookmarks();b.remove(index);if(privatePrefs.edit().putString("bookmarks",b.toString()).commit())showBookmarks();else notice("Secure storage unavailable.");});}scroll.addView(box);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));}
+    private void migrateStorage(){
+        if(prefs.contains("bookmarks")){
+            try{JSONArray old=new JSONArray(prefs.getString("bookmarks","[]")),clean=new JSONArray();for(int i=0;i<old.length()&&i<100;i++){String url=old.optString(i);if(validHttps(url))clean.put(WorkspacePolicy.bookmarkUrl(url));}if(privatePrefs.contains("bookmarks")||privatePrefs.edit().putString("bookmarks",clean.toString()).commit())prefs.edit().remove("bookmarks").commit();}catch(Exception e){rejectedPlugins++;}
+        }
+        SharedPreferences legacy=getSharedPreferences("plugins_v1",MODE_PRIVATE);
+        for(Map.Entry<String,?> entry:legacy.getAll().entrySet()){
+            if(!entry.getKey().startsWith("package.")||!(entry.getValue() instanceof String))continue;
+            try{PluginPackage p=PluginPackage.read(java.util.Base64.getDecoder().decode((String)entry.getValue()));if(!entry.getKey().equals("package."+p.id)||!p.fingerprint.equals(legacy.getString("signer."+p.id,"")))throw new IllegalArgumentException("Invalid old approval");
+                if(pluginPrefs.contains("package."+p.id)||pluginPrefs.edit().putString("package."+p.id,(String)entry.getValue()).putString("signer."+p.id,p.fingerprint).putBoolean("enabled."+p.id,false).commit())legacy.edit().remove("package."+p.id).remove("signer."+p.id).remove("enabled."+p.id).commit();
+            }catch(Exception e){rejectedPlugins++;}
+        }
+    }
+    private void showPrivacy(){
+        LinearLayout box=utilityForm("Privacy controls","Drafts and practice records stay in memory. Bookmarks and plugin approvals use authenticated Android Keystore-backed storage. Exported reports belong to the chosen destination.");
+        buttonInto(box,"Clear practice session and drafts",()->dialog().setTitle("Clear local session?").setMessage("Removes drafts, templates, history, last response and held request.").setPositiveButton("Clear",(d,w)->{stopLabRun();lab.reset();drafts.clear();templates.clear();repeaterDraft=null;importedDocument="";reportDraft=null;notice("Session cleared.");showPrivacy();}).setNegativeButton("Cancel",null).show());
+        buttonInto(box,"Clear browsing data and bookmarks",()->dialog().setTitle("Clear browsing data?").setMessage("Removes saved bookmarks, browser cache, history and cookies.").setPositiveButton("Clear",(d,w)->{boolean ok=privatePrefs.edit().clear().commit();prefs.edit().remove("bookmarks").commit();browser.stopLoading();browser.clearCache(true);browser.clearHistory();browser.clearFormData();if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);browser.destroy();browser=new WebView(this);configureBrowser();openPractice();WebStorage.getInstance().deleteAllData();CookieManager.getInstance().removeAllCookies(value->{CookieManager.getInstance().flush();notice(ok?"Browsing data cleared.":"Bookmark storage could not be cleared.");});}).setNegativeButton("Cancel",null).show());
+        buttonInto(box,"Remove all plugin packages and approvals",()->dialog().setTitle("Remove plugins?").setMessage("Removes all installed packages and approvals, including unreadable records.").setPositiveButton("Remove",(d,w)->{if(pluginPrefs.edit().clear().commit()){getSharedPreferences("plugins_v1",MODE_PRIVATE).edit().clear().commit();for(PluginPackage p:plugins.all())plugins.remove(p.id);notice("Plugin data cleared.");}else notice("Could not clear plugin storage.");}).setNegativeButton("Cancel",null).show());
+        if(privatePrefs.errorCount()+pluginPrefs.errorCount()>0)box.addView(text("Protected storage errors detected; affected records are not used.",14));
+    }
+    private void find(){EditText f=field("","Search visible page");dialog().setTitle("Find in page").setView(f).setPositiveButton("Find",(d,w)->{browser.findAllAsync(f.getText().toString());}).setNeutralButton("Next",(d,w)->browser.findNext(true)).setNegativeButton("Clear",(d,w)->browser.clearMatches()).show();}
     private void viewSource(){if(!practice){notice("Source inspection is available for local practice or imported HTML documents.");return;}showTextScreen("Page source",localDocument);}
     private void showLinks(){if(!practice){notice("Link inspection is available for local practice or imported HTML documents.");return;}showTextScreen("Document links",WorkspacePolicy.links(localDocument));}
     private void showImported(){setScreen("Imported HTML");ScrollView sc=new ScrollView(this);TextView source=text(importedDocument,13);source.setTextIsSelectable(true);sc.addView(source);content.addView(sc,new LinearLayout.LayoutParams(-1,0,1));buttonInto(content,"View link labels",()->showTextScreen("Imported document links",WorkspacePolicy.links(importedDocument)));buttonInto(content,"Return to browser",this::showBrowser);}
     private void showTextScreen(String title,String value){setScreen(title);ScrollView scroll=new ScrollView(this);TextView t=text(value,13);t.setTextIsSelectable(true);scroll.addView(t);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buttonInto(content,"Return to browser",this::showBrowser);}
     private void importDocument(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("text/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,IMPORT_HTML);}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==IMPORT_PLUGIN){if(result==RESULT_OK&&data!=null&&data.getData()!=null){try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException("File unavailable");reviewPlugin(readLimited(in,PluginPackage.MAX_PACKAGE));}catch(IOException e){notice("Plugin import failed.");}}return;}if(request==EXPORT_REPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&reportDraft!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException("Destination unavailable");out.write(reportDraft.getBytes(StandardCharsets.UTF_8));notice("Report exported.");}catch(IOException e){notice("Report export failed.");}}reportDraft=null;return;}if(request==IMPORT_HTML&&result==RESULT_OK&&data!=null&&data.getData()!=null){try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException("File unavailable");byte[] bytes=readLimited(in,MAX_DOC);importedDocument=new String(bytes,StandardCharsets.UTF_8);showImported();}catch(IOException e){notice("Cannot import document: "+e.getMessage());}}}
-    private static byte[] readLimited(InputStream in,int max)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>max)throw new IOException("Document too large");out.write(b,0,n);}return out.toByteArray();}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==EXPORT_REPORT){
+            final String report=reportDraft;reportDraft=null;
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null&&report!=null){final Uri uri=data.getData();fileTask(()->{try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Destination unavailable");out.write(report.getBytes(StandardCharsets.UTF_8));aliveUi(()->notice("Report exported."));}catch(Exception e){aliveUi(()->notice("Report export failed."));}});}return;
+        }
+        if((request==IMPORT_HTML||request==IMPORT_PLUGIN)&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            final Uri uri=data.getData();fileTask(()->{try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("File unavailable");byte[] bytes=readLimited(in,request==IMPORT_PLUGIN?PluginPackage.MAX_PACKAGE:MAX_DOC);
+                if(request==IMPORT_PLUGIN)aliveUi(()->reviewPlugin(bytes));else{String document=new String(bytes,StandardCharsets.UTF_8);aliveUi(()->{importedDocument=document;showImported();});}
+            }catch(Exception e){aliveUi(()->notice("Document import failed or exceeded its size limit."));}});
+        }
+    }
+    private static byte[] readLimited(InputStream in,int max)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new IOException("Import cancelled");if(out.size()+n>max)throw new IOException("Document too large");out.write(b,0,n);}return out.toByteArray();}
     private String asset(String name){try(InputStream in=getAssets().open(name)){return new String(readLimited(in,MAX_DOC),StandardCharsets.UTF_8);}catch(IOException e){return "";}}
     private void notice(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     @Override public void onBackPressed(){if(!page.equals("Browser"))showBrowser();else if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
-    @Override protected void onDestroy(){stopLabRun();destroyPreview();lab.reset();destroyEditor();if(browser!=null){if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);browser.destroy();}super.onDestroy();}
+    @Override protected void onStop(){stopLabRun();if(browser!=null)browser.onPause();super.onStop();}
+    @Override protected void onResume(){super.onResume();if(browser!=null)browser.onResume();}
+    @Override protected void onDestroy(){destroyed=true;fileWorker.shutdownNow();drafts.clear();templates.clear();reportDraft=null;importedDocument="";repeaterDraft=null;stopLabRun();destroyPreview();lab.reset();destroyEditor();if(browser!=null){if(browser.getParent()!=null)((android.view.ViewGroup)browser.getParent()).removeView(browser);browser.destroy();}super.onDestroy();}
 }

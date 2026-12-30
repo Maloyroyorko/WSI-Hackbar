@@ -27,3 +27,7 @@ Analysis runs locally. History includes exercise, timestamp, status and response
 ## Phase 4 declarative plugins
 
 Signed ZIP data packages are verified in memory without extraction. Manifest and definition have an exact schema, version and capability requirements. Integrity metadata is signed with the developer RSA key and checked against all package content; the user compares the key fingerprint before approval. The app persists verified bytes and enabled state in private preferences and revalidates them on launch. Execution is a fixed host switch over five offline operations, taking only explicit pasted text. Updates require the same signer and higher version; they disable execution pending re-enable.
+
+## Phase 5 protection and lifecycle
+
+Android Keystore-backed AES-GCM records protect bookmarks and signed plugin packages/approvals using per-record associated data. Plain legacy records are migrated only after validation and successful storage; no plaintext fallback. Browser cookies/cache are managed by WebView with explicit clearing controls. Application data backups and cleartext network traffic remain disabled. Live URL and editor drafts are not written to Android saved-state bundles. A bounded document worker handles file picker I/O; the native shell restores the workspace category, not sensitive content. WebViews restrict file/content access and handle renderer failure. Physical-device validation is tracked separately from CI.

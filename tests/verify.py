@@ -17,3 +17,12 @@ assert 'onReceivedSslError' not in source
 assert 'connect-src \'none\'' in (base/'assets/editor.html').read_text()
 assert (base/'res/drawable-nodpi/wsi_logo.webp').stat().st_size>0
 print('Manifest, critical browser settings, isolated editor and logo checks passed.')
+
+assert "FLAG_SECURE" in source
+assert "setAllowUniversalAccessFromFileURLs(false)" in source
+assert "setSaveFromParentEnabled(false)" in source
+assert 'out.putString("draft_' not in source
+assert 'out.putString("lastUrl"' not in source
+assert "setSafeBrowsingEnabled(true)" in source
+assert "fileWorker.shutdownNow()" in source
+print("Phase 5 privacy and WebView hardening checks passed.")
