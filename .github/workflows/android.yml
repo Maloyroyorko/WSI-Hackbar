@@ -14,14 +14,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - run: python3 tests/verify.py
       - run: node --test tests/editor.test.cjs
       - run: java tests/RunPolicyTests.java
+      - name: Prepare Android SDK
+        run: |
+          test -n "$ANDROID_HOME"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
